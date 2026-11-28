@@ -1,54 +1,19 @@
 import mongoose, { Schema, models } from "mongoose";
 
-/**
- * Soundtrack MongoDB schema
- * Represents a movie soundtrack with optional Spotify preview
- */
+/** A selected recording, optionally associated with a screen or stage work. */
 const SoundtrackSchema = new Schema(
   {
-    title: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-
-    movie: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-
-    composer: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-
-    /**
-     * List of moods associated with the soundtrack
-     * Example: ["epic", "emotional", "calm"]
-     */
-    moods: {
-      type: [String],
-      default: [],
-    },
-
-    /**
-     * Spotify Track ID (not full URL)
-     * Example: "6pWgRkpqV2ydnK9y0gM8kC"
-     */
-    spotifyTrackId: {
-      type: String,
-      default: null,
-    },
+    title: { type: String, required: true, trim: true },
+    // Empty for standalone cinematic music and stage-only recordings.
+    movie: { type: String, default: "", trim: true },
+    composer: { type: String, required: true, trim: true },
+    moods: { type: [String], default: [] },
+    spotifyTrackId: { type: String, default: null },
+    artist: { type: String, default: "", trim: true },
+    sourceKind: { type: String, enum: ["screen", "cinematic", "stage"], default: "screen" },
+    sourceWork: { type: String, default: "", trim: true },
   },
-  {
-    timestamps: true,
-  },
+  { timestamps: true },
 );
 
-/**
- * Prevent model overwrite error in Next.js dev mode
- */
-export default models.Soundtrack ||
-  mongoose.model("Soundtrack", SoundtrackSchema);
+export default models.Soundtrack || mongoose.model("Soundtrack", SoundtrackSchema);

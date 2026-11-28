@@ -4,4 +4,8 @@ export type Soundtrack = {
   movie: string;
   composer: string;
   moods: string[];
+  spotifyTrackId?: string | null;
+  artist?: string;
+  sourceKind?: "screen" | "cinematic" | "stage";
+  sourceWork?: string;
 };
