@@ -335,79 +335,79 @@ The current workflow does not run a separate `npx tsc --noEmit` step. Standalone
 
 ## 🌱 Database Seeding
 
-The curated seed catalogue contains 100 soundtrack entries and is maintained in:
+The current curated catalogue contains 239 selected Spotify recordings:
 
 - `src/data/soundtrack-catalogue.ts`
-- [Catalogue curation notes](docs/soundtrack-catalogue-curation.md)
+- [Current catalogue review](docs/catalogue-refresh.md)
+- [Historical 100-track curation notes](docs/soundtrack-catalogue-curation.md)
 
-The curation notes document recording selections, composer credits, durations, and edition-specific considerations.
+The catalogue includes screen-associated recordings, standalone cinematic
+music, and stage music. Standalone and stage-only recordings intentionally
+have an empty `movie` value. Recording artists and composers are separate fields.
 
-The development seed endpoint is:
+### Synchronization behavior
 
-```text
-POST /api/seed
-```
+The development endpoint is `POST /api/seed`.
 
-### Additive behavior
-
-Seeding matches existing soundtracks using the exact combination of:
-
-- `title`
-- `movie`
-- `composer`
-
-Only missing catalogue identities are inserted. Existing matching records are preserved, including their stored fields, IDs, and timestamps. Existing Favorites and Playlist references remain attached to the original soundtrack records.
-
-Seeding does not update existing records to match later catalogue edits. It does not delete unrelated soundtracks or repair existing duplicate records.
-
-Changing a catalogue identity field can cause that entry to be treated as a new identity.
+- Existing records are matched by exact `spotifyTrackId`.
+- Matching records receive updated catalogue fields while retaining their
+  MongoDB IDs, creation timestamps, and Favorites/Playlist references.
+- Records with no Spotify ID may be matched by title, movie, and composer.
+- Different nonempty Spotify IDs remain separate recordings.
+- Missing recordings are inserted.
+- Records outside the selected catalogue are retained in the database.
+- Explore lists only the selected catalogue IDs; older saved recordings remain
+  accessible through their existing references.
+- A sequential rerun skips records whose catalogue fields already match.
 
 ### Guarantees and limitations
 
-- Requests are rejected with `403 Forbidden` when `NODE_ENV=production`, before connecting to the database.
-- Sequential reruns skip catalogue identities already present.
-- Duplicate prevention is not guaranteed for concurrent seed requests.
-- Send one seed request at a time.
-- Existing duplicates require separate investigation; seeding does not reconcile them.
-- The success response is `{"message":"Database seeded"}`; it does not report how many records were inserted.
+- Production requests return `403 Forbidden` before connecting to the database.
+- Ambiguous matches return `409 Conflict` before synchronization writes begin.
+- Duplicate prevention is not guaranteed for concurrent requests.
+- Send only one seed request at a time.
+- Other failures may leave partial progress; synchronization is not transactional.
+- There is no automatic rollback.
+- Success returns `{"message":"Database seeded"}` without insertion/update counts.
 
-The endpoint checks for an existing identity before inserting it. That check and insertion are separate operations, so concurrent requests can both find an identity missing and create duplicate records.
-
-The catalogue contains 100 identities, but a database may contain additional soundtracks or pre-existing duplicates. A total record count alone does not establish catalogue completeness or uniqueness.
+The selected catalogue contains 239 unique Spotify IDs. The database may contain
+additional retained records. Total database counts alone do not establish
+catalogue completeness or uniqueness.
 
 ### Identify the actual database target
 
-The database target is determined by the running application's `MONGODB_URI`.
+The running application's `MONGODB_URI` determines the database target.
+Calling localhost does not mean the database is local.
 
-A local development server can connect to the deployed application database if its configuration points there. Calling `localhost` does not mean the database is local.
+Before any seed operation, privately confirm the effective database host and
+database name, including any connection-level database override. Keep credentials
+and connection strings out of terminal output, screenshots, issues, and Git.
 
-Before seeding, privately confirm the intended database host and database name. Keep credentials and connection strings out of terminal output, screenshots, issues, and pull requests.
+### Manual synchronization procedure
 
-### Safe manual procedure
+For an intentionally authorized persistent-database update:
 
-Manual seeding against a persistent application database is separate from automated test execution.
-
-1. Confirm the intended database target.
-2. Take a private snapshot of existing soundtracks, users, Favorites, and Playlists.
-3. Record the existing catalogue identities and references.
-4. Start the backend in development mode using the intended configuration.
-5. Send one seed request and inspect its response.
-6. Verify that every catalogue identity exists exactly once.
-7. Compare existing records and references against the private snapshot.
-8. Confirm the soundtrack API and relevant frontend workflows still behave correctly.
-
-After completing the target and snapshot checks, send the request to the confirmed local development port:
+1. Confirm the target database and review the planned catalogue changes.
+2. Take a private backup and record existing soundtrack IDs and saved references.
+3. Start the backend in development mode with the intended configuration.
+4. Send one request to its confirmed local port:
 
 ```bash
-curl --fail --silent --show-error --max-time 30 \
-  -X POST http://localhost:3000/api/seed
+curl --fail-with-body --silent --show-error \
+  -X POST http://127.0.0.1:3000/api/seed
 ```
 
-If the request fails or times out, inspect the database before deciding whether to retry. Some inserts may already have completed.
+5. Wait for completion without sending overlapping requests.
+6. Verify all selected Spotify IDs exist exactly once.
+7. Verify existing MongoDB IDs, Favorites, and Playlist references remain valid.
+8. Check Explore, search, mood filters, and saved collections.
 
-The seed operation does not provide an automatic rollback. Keep the private snapshot available for recovery planning.
+If a request fails or the client disconnects, inspect server/database state
+before retrying: the server may still be processing the request.
 
-Keep credentials, user data, snapshots, and backups outside Git. Do not attach them to documentation or pull requests.
+Keep backups, snapshots, credentials, and user data outside Git.
+Do not repeat a completed synchronization merely because application code
+is being deployed.
 
 ### Completed v2.1.2 population
 
