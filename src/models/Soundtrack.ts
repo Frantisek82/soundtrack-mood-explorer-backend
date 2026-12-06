@@ -1,4 +1,6 @@
-import mongoose, { Schema, models } from "mongoose";
+import mongoose from "mongoose";
+
+const { Schema, models } = mongoose;
 
 /** A selected recording, optionally associated with a screen or stage work. */
 const SoundtrackSchema = new Schema(

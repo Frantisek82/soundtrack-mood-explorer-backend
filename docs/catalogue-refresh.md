@@ -307,3 +307,24 @@ Additional references:
 | 237 | Star Wars (Main Theme) | Star Wars: A New Hope | John Williams | Epic, Hopeful | 0XCPLJ6fczJ0QErkAOICy5 |
 | 238 | The Bridge of Khazad Dum | The Lord of the Rings: The Fellowship of the Ring | Howard Shore | Dark, Epic | 6HYCOHzY2xR4W2dOokH3ed |
 | 239 | Gonna Fly Now - Theme From "Rocky" | Rocky | Bill Conti | Epic, Hopeful | 7iXYRR70wewzVYzWScm99j |
+
+## Production-backup rehearsal — 7 December 2026
+
+The 4 December backup passed gzip integrity and SHA-256 checks and was
+restored into an isolated temporary MongoDB instance bound to 127.0.0.1.
+
+The current catalogue, Mongoose schema and synchronization helper were tested:
+- 239 selected recordings verified.
+- 199 recordings inserted; 40 existing recordings updated.
+- 299 total soundtrack records retained.
+- Existing IDs, creation dates and retired records preserved.
+- Users, Favorites, Playlists and both Spotify collections unchanged.
+- A second synchronization performed no writes.
+- Temporary database files were removed.
+
+The Soundtrack model import was adjusted for direct Node/Mongoose compatibility.
+Eight seed tests, ESLint, TypeScript and whitespace checks passed after the fix.
+
+This rehearsal used the backup, not live Production. It does not establish
+a point-in-time backup or authorize restoring account data over newer changes.
+No Production migration or application deployment was performed.
