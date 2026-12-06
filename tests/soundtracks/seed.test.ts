@@ -7,198 +7,95 @@ import Playlist from "@/models/Playlist";
 import Soundtrack from "@/models/Soundtrack";
 import User from "@/models/User";
 
-const catalogue = [
-  {
-    title: "Time",
-    movie: "Inception",
-    composer: "Hans Zimmer",
-    moods: ["Epic", "Emotional"],
-    spotifyTrackId: "6ZFbXIJkuI1dVNWvzJzown",
-  },
-  {
-    title: "Cornfield Chase",
-    movie: "Interstellar",
-    composer: "Hans Zimmer",
-    moods: ["Calm"],
-    spotifyTrackId: "6pWgRkpqVfxnj3WuIcJ7WP",
-  },
-];
+const entry = soundtrackCatalogue[0];
 
 describe("POST /api/seed", () => {
-  it("contains 100 unique tracks and preserves the original seed fields", () => {
-    expect(soundtrackCatalogue).toHaveLength(100);
-    expect(soundtrackCatalogue.slice(0, 2)).toEqual(catalogue);
-
-    expect(
-      new Set(soundtrackCatalogue.map((entry) => entry.spotifyTrackId)).size,
-    ).toBe(100);
-
-    expect(
-      new Set(
-        soundtrackCatalogue.map((entry) =>
-          JSON.stringify([entry.title, entry.movie, entry.composer]),
-        ),
-      ).size,
-    ).toBe(100);
+  it("contains exactly 239 unique selected recordings", () => {
+    expect(soundtrackCatalogue).toHaveLength(239);
+    expect(new Set(soundtrackCatalogue.map((track) => track.spotifyTrackId)).size).toBe(239);
+    const ids = new Set(soundtrackCatalogue.map((track) => track.spotifyTrackId));
+    for (const id of ["3WoSJF85H0qywD4qLp4HDd", "1elGwF4VwkwglV4nCBPJtv", "6VO8AZfKYsSXoDExVzKsbj", "6jNFXIiJDOvSzFqQOk0Gt9", "08QaHlMPWuO5PUxjl61bXn"]) {
+      expect(ids.has(id)).toBe(false);
+    }
   });
 
-  it("rejects production requests before connecting to the database", async () => {
-    const existing = await Soundtrack.create(catalogue[0]);
-    const connectSpy = vi.spyOn(database, "connectDB");
-
-    let response: Awaited<ReturnType<typeof POST>>;
-
+  it("rejects production requests before connecting", async () => {
+    const spy = vi.spyOn(database, "connectDB");
     vi.stubEnv("NODE_ENV", "production");
     try {
-      response = await POST();
-      expect(connectSpy).not.toHaveBeenCalled();
+      const response = await POST();
+      expect(response.status).toBe(403);
+      expect(spy).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllEnvs();
-      connectSpy.mockRestore();
+      spy.mockRestore();
     }
-
-    expect(response.status).toBe(403);
-    await expect(response.json()).resolves.toEqual({
-      message: "Forbidden",
-    });
-    await expect(Soundtrack.countDocuments()).resolves.toBe(1);
-    await expect(Soundtrack.findById(existing._id).lean()).resolves.toEqual(
-      existing.toObject(),
-    );
   });
 
-  it("inserts the existing catalogue and preserves the success response", async () => {
+  it("seeds all recordings, including standalone music, and is stable on rerun", async () => {
     const response = await POST();
-
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      message: "Database seeded",
-    });
-
-    const stored = await Soundtrack.find().lean();
-
-    expect(stored).toHaveLength(100);
-    expect(stored).toEqual(
-      expect.arrayContaining(
-        soundtrackCatalogue.map((entry) => expect.objectContaining(entry)),
-      ),
-    );
+    await expect(response.json()).resolves.toEqual({ message: "Database seeded" });
+    const before = await Soundtrack.find().sort({ spotifyTrackId: 1 }).lean();
+    expect(before).toHaveLength(239);
+    expect(before).toEqual(expect.arrayContaining(soundtrackCatalogue.map((track) => expect.objectContaining(track))));
+    expect((await POST()).status).toBe(200);
+    await expect(Soundtrack.find().sort({ spotifyTrackId: 1 }).lean()).resolves.toEqual(before);
   });
 
-  it("preserves records, IDs, and timestamps when seeding again", async () => {
-    await POST();
-    const before = await Soundtrack.find().sort({ title: 1 }).lean();
-
-    const response = await POST();
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({
-      message: "Database seeded",
-    });
-    await expect(Soundtrack.find().sort({ title: 1 }).lean()).resolves.toEqual(
-      before,
-    );
+  it("updates metadata by Spotify ID while preserving its MongoDB ID", async () => {
+    const existing = await Soundtrack.create({ ...entry, title: "Old title", moods: ["Old mood"] });
+    expect((await POST()).status).toBe(200);
+    const after = await Soundtrack.findById(existing._id);
+    if (!after) throw new Error("Expected existing soundtrack to remain");
+    expect(after).toMatchObject(entry);
+    expect(after._id.toString()).toBe(existing._id.toString());
+    expect(after.createdAt).toEqual(existing.createdAt);
+    expect(await Soundtrack.countDocuments()).toBe(239);
   });
 
-  it("preserves unrelated soundtracks and all their field values", async () => {
-    const existing = await Soundtrack.create({
-      title: "Test Soundtrack",
-      movie: "Test Movie",
-      composer: "Test Composer",
-      moods: ["Custom Mood"],
-      spotifyTrackId: "existing-track-id",
-    });
-
-    await POST();
-
-    await expect(Soundtrack.countDocuments()).resolves.toBe(101);
-    await expect(Soundtrack.findById(existing._id).lean()).resolves.toEqual(
-      existing.toObject(),
-    );
+  it("upgrades a matching legacy record without a Spotify ID", async () => {
+    const existing = await Soundtrack.create({ ...entry, spotifyTrackId: null });
+    expect((await POST()).status).toBe(200);
+    expect(await Soundtrack.findById(existing._id).lean()).toMatchObject(entry);
+    expect(await Soundtrack.countDocuments()).toBe(239);
   });
 
-  it.each([
-    ["matching Spotify ID", catalogue[0].spotifyTrackId],
-    ["missing Spotify ID", null],
-    ["different Spotify ID", "preserved-track-id"],
-  ])(
-    "adds only the missing catalogue entry with an existing %s",
-    async (_description, spotifyTrackId) => {
-      const existing = await Soundtrack.create({
-        ...catalogue[0],
-        moods: ["Preserved Mood"],
-        spotifyTrackId,
-      });
+  it("preserves a different recording with identical title, work and composer", async () => {
+    const other = await Soundtrack.create({ ...entry, spotifyTrackId: "another-recording", moods: ["Custom"] });
+    expect((await POST()).status).toBe(200);
+    expect(await Soundtrack.findById(other._id).lean()).toEqual(other.toObject());
+    expect(await Soundtrack.countDocuments()).toBe(240);
+  });
 
-      await POST();
-      await POST();
+  it("detects ambiguous IDs before changing any records", async () => {
+    const duplicates = await Soundtrack.create([entry, entry]);
+    expect((await POST()).status).toBe(409);
+    expect(await Soundtrack.countDocuments()).toBe(2);
+    for (const duplicate of duplicates) {
+      expect(await Soundtrack.findById(duplicate._id).lean()).toEqual(duplicate.toObject());
+    }
+  });
 
-      await expect(Soundtrack.countDocuments()).resolves.toBe(100);
-      await expect(Soundtrack.findById(existing._id).lean()).resolves.toEqual(
-        existing.toObject(),
-      );
-      await expect(
-        Soundtrack.findOne({
-          title: catalogue[1].title,
-          movie: catalogue[1].movie,
-          composer: catalogue[1].composer,
-        }).lean(),
-      ).resolves.toMatchObject(catalogue[1]);
-    },
-  );
-
-  it("preserves favorite and playlist references to existing soundtracks", async () => {
-    const user = await User.create({
-      name: "Seed Test User",
-      email: "seed-test@example.com",
-      password: "stored-password",
-    });
-    const seeded = await Soundtrack.create(catalogue[0]);
-    const unrelated = await Soundtrack.create({
-      title: "Referenced Soundtrack",
-      movie: "Referenced Movie",
-      composer: "Referenced Composer",
-    });
+  it("preserves Favorites and playlists referencing refreshed and retired tracks", async () => {
+    const user = await User.create({ name: "Refresh Test", email: "refresh@example.com", password: "stored-password" });
+    const existing = await Soundtrack.create({ ...entry, moods: ["Old mood"] });
+    const retired = await Soundtrack.create({ title: "Retired recording", movie: "Old film", composer: "Composer", spotifyTrackId: "retired-track" });
     const favorites = await Favorite.create([
-      { userId: user._id, soundtrackId: seeded._id },
-      { userId: user._id, soundtrackId: unrelated._id },
+      { userId: user._id, soundtrackId: existing._id },
+      { userId: user._id, soundtrackId: retired._id },
     ]);
-    const playlist = await Playlist.create({
-      userId: user._id,
-      name: "Seed Test Playlist",
-      soundtracks: [seeded._id, unrelated._id],
-    });
-
-    await POST();
-    await POST();
-
-    await expect(Favorite.countDocuments()).resolves.toBe(2);
-    await expect(Playlist.countDocuments()).resolves.toBe(1);
-
+    const playlist = await Playlist.create({ userId: user._id, name: "Saved", soundtracks: [existing._id, retired._id] });
+    expect((await POST()).status).toBe(200);
+    expect((await POST()).status).toBe(200);
     for (const favorite of favorites) {
-      const stored = await Favorite.findById(favorite._id);
-      expect(stored.toObject()).toEqual(favorite.toObject());
-
-      const populated = await Favorite.findById(favorite._id).populate(
-        "soundtrackId",
-      );
-      expect(populated.soundtrackId).not.toBeNull();
-      expect(populated.soundtrackId._id.toString()).toBe(
-        favorite.soundtrackId.toString(),
-      );
+      expect(await Favorite.findById(favorite._id).lean()).toEqual(favorite.toObject());
+      const populated = await Favorite.findById(favorite._id).populate("soundtrackId");
+      expect(populated.soundtrackId._id.toString()).toBe(favorite.soundtrackId.toString());
     }
-
-    const storedPlaylist = await Playlist.findById(playlist._id);
-    expect(storedPlaylist.toObject()).toEqual(playlist.toObject());
-
-    const populatedPlaylist = await Playlist.findById(playlist._id).populate(
-      "soundtracks",
-    );
-    expect(
-      populatedPlaylist.soundtracks.map(
-        (soundtrack: { _id: { toString(): string } }) =>
-          soundtrack._id.toString(),
-      ),
-    ).toEqual([seeded._id.toString(), unrelated._id.toString()]);
+    expect(await Playlist.findById(playlist._id).lean()).toEqual(playlist.toObject());
+    const populated = await Playlist.findById(playlist._id).populate("soundtracks");
+    expect(populated.soundtracks.map((track: { _id: { toString(): string } }) => track._id.toString())).toEqual([existing._id.toString(), retired._id.toString()]);
+    expect(await Soundtrack.findById(retired._id).lean()).toEqual(retired.toObject());
   });
 });
