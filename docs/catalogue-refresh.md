@@ -328,3 +328,33 @@ Eight seed tests, ESLint, TypeScript and whitespace checks passed after the fix.
 This rehearsal used the backup, not live Production. It does not establish
 a point-in-time backup or authorize restoring account data over newer changes.
 No Production migration or application deployment was performed.
+
+## Production release verification — 7 December 2026
+
+Released through backend PR #55 and frontend PR #53.
+
+Production deployments:
+- Backend: ea603b6, Vercel Ready.
+- Frontend: fda8c19, Vercel Ready.
+
+The guarded Production transaction inserted 199 recordings and updated
+40 existing recordings, with no deletions. Transaction checks verified
+239 selected recordings, 299 retained soundtrack documents, preservation
+of existing IDs and retired records, and unchanged Users, Favorites,
+Playlists and Spotify collections.
+
+The public API returned 239 tracks with 239 unique Spotify IDs.
+The maintainer confirmed deployed search, mood filtering, login/logout,
+existing Favorites and playlists. Romantic was hidden, and standalone
+track metadata displayed without a leading separator.
+
+The private backup passed integrity checks. An isolated restore and
+catalogue rehearsal passed before the Production operation.
+No account-data restore was performed.
+
+The temporary catalogue-release database account was deleted after
+verification. Private backups remain outside Git.
+
+This records the catalogue release only. It does not claim completion
+of the broader visual redesign, mobile/accessibility validation, remaining
+metadata research, or paused Spotify OAuth work. No release tag was created.
