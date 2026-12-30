@@ -30,7 +30,7 @@ The backend provides:
 - 🎼 User-specific custom playlists
 - 🎵 Playlist soundtrack management
 - 🌱 Additive development seed endpoint
-- 🎶 Curated catalogue of 100 soundtrack entries
+- 🎶 Curated catalogue of 239 selected recordings
 - 📦 MongoDB persistence
 - 🌍 Dynamic CORS support
 - 🧱 RESTful API design
@@ -553,7 +553,7 @@ Future improvements include:
 - CORS, cookie, validation, and error-response test coverage
 - Automated backend test execution in GitHub Actions
 - Additive soundtrack seeding with preservation coverage
-- Curated 100-track soundtrack catalogue
+- Curated catalogue of 239 selected recordings
 - Verified application-database catalogue population
 - v2.1.2 release validation and publication
 
